@@ -3,9 +3,9 @@ from sqlalchemy.orm import declarative_base
 from sqlalchemy.orm import sessionmaker
 from app.core.security import DB_NAME, DB_URL, DB_PASSWORD, DB_USER
 
-SQLALCHEMY_DATABASE_URL = f'postgresql://postgres:159835@localhost/financial_management'
+SQLALCHEMY_DATABASE_URL = f'postgresql+psycopg2://postgres:159835@localhost/financial_management'
 
-S2QLALCHEMY_DATABASE_URL = f'postgresql://{DB_USER}:{DB_PASSWORD}@{DB_URL}/{DB_NAME}'
+S2QLALCHEMY_DATABASE_URL = f'postgresql+psycopg2://{DB_USER}:{DB_PASSWORD}@{DB_URL}/{DB_NAME}'
 
 engine = create_engine(S2QLALCHEMY_DATABASE_URL, pool_pre_ping=True)
 

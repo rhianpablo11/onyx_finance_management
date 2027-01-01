@@ -28,7 +28,7 @@ db_password = os.getenv("DATABASE_PASSWORD")
 db_name = os.getenv("DATABASE_NAME")
 
 
-DATABASE_URL = f'postgresql://{db_user}:{db_password}@{db_url}/{db_name}'
+DATABASE_URL = f'postgresql+psycopg2://{db_user}:{db_password}@{db_url}/{db_name}'
 
 # this line below indicate url to use, if not commented work with env enviroment
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
