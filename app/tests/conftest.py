@@ -1,3 +1,9 @@
+import os
+os.environ.setdefault(
+    "secret_key_password",
+    "test-only-jwt-secret-key-at-least-32-bytes-long-0000",
+)
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
