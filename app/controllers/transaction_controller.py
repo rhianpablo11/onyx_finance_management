@@ -1,3 +1,4 @@
+import logging
 from sqlalchemy import desc, func, or_, select, update
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -15,9 +16,10 @@ from app.controllers.chat_logs_controller import create_new_chat_log
 from app.utils.utils import get_month_range
 from app.schemas.expense_schema import Expense_create_manual
 
+logger = logging.getLogger(__name__)
+
 
 def create_new_expense(user_id: int, text_typed: str, db: Session):
-    print('cheguei aq viu')
     try:
         stmt_categories = select(Expense_category.name).where(Expense_category.user_id == user_id)
         categorys_of_user = db.execute(stmt_categories).scalars().all()
@@ -119,8 +121,6 @@ def create_new_expense(user_id: int, text_typed: str, db: Session):
 
 
             if first_payment <= today:
-                print(f"Despesa fixa começa hoje! Realizando débito imediato...")
-                
                 # 1. Atualiza Saldo
                 value_to_add = ia_response['amount'] / ia_response['installments_count']
                 update_balance(db=db, user_id=user_id, value=value_to_add, type=ia_response['type'])
@@ -145,8 +145,8 @@ def create_new_expense(user_id: int, text_typed: str, db: Session):
 
             return {'type': 'fixed',
                     'data':new_expense_fixed}
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.error("Error in create new transaction")
         raise HTTPException(status_code=400, detail='Error in create new transaction')
         
 
@@ -590,8 +590,8 @@ def get_transaction_title_by_id(db: Session, transaction_id: int):
         stmt = select(Expense.name).where(Expense.id == transaction_id)
         result = db.execute(stmt).scalar()
         return result
-    except Exception as e:
-        print(f"Erro ao buscar título da transação: {e}")
+    except Exception:
+        logger.error("Failed to fetch transaction title")
         return None
 
 
@@ -1106,6 +1106,6 @@ def create_manual_transaction(db: Session, user_id: int, data: Expense_create_ma
 
             return {"status": "success", "message": "Transação fixa criada com sucesso!"}
 
-    except Exception as e:
-        print(f"Erro ao criar transação manual: {e}")
+    except Exception:
+        logger.error("Failed to create manual transaction")
         raise HTTPException(status_code=400, detail='Erro ao processar criação manual da transação.')

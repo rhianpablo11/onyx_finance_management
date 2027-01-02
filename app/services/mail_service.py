@@ -1,19 +1,17 @@
+import logging
 from datetime import datetime, timezone
 import smtplib
 from email.message import EmailMessage
 from app.core.security import ADDRESS_EMAIL, PASSWORD_EMAIL, API_SELF_URL
 from email.mime.text import MIMEText
 
+logger = logging.getLogger(__name__)
 
 
 def send_email(email: str, code: int, isRecovery: bool, name: str = ''):
-    print('ate aq ok')
     remetente = ADDRESS_EMAIL
-    print(remetente)
     destinatario = email
-    print('ate aq de boa')
     year = datetime.now(timezone.utc).year
-    print('ate aq de boa' + str(year))
     
     
     if(isRecovery):
@@ -127,34 +125,24 @@ def send_email(email: str, code: int, isRecovery: bool, name: str = ''):
         </html>
         """
 
-    print('passeio por ca tb')
     mensagem = str(f"Olá {name}! Seu código de verificação do Onyx é: {code}. Ele expira em 5 minutos.")
     server = None
-    print('antes dos oi')
     try:
         msg = EmailMessage()
-        print('criei o objeto')
         msg['From'] = remetente
         msg['To'] = destinatario
         msg['Subject'] = assunto
-        print('oi')
         msg.set_content(mensagem)
         msg.add_alternative(html_content, subtype='html')
-        print('oi')
 
         server = smtplib.SMTP('smtp.gmail.com', 587)
-        print('oi')
         server.starttls()
-        print('oi')
         server.login(remetente, PASSWORD_EMAIL)
-        print('oi')
         server.send_message(msg)
 
-        print('enviado')
         return 'ok'
-    except Exception as e:
-        print('deu erro')
-        print(e)
+    except Exception:
+        logger.error("Failed to send email")
         return 'erro'
     finally:
         if server is not None:

@@ -1,4 +1,5 @@
 import calendar
+import logging
 from datetime import date, timedelta
 
 from fastapi import HTTPException
@@ -10,6 +11,8 @@ from app.models.balance_forecast import Balance_forecast
 from app.models.expense import Expense
 from app.models.expense_category import Expense_category
 from app.models.ia_insights import Ia_insights
+
+logger = logging.getLogger(__name__)
 
 
 def get_prophet_insights(user_id: int, db: Session):
@@ -60,8 +63,8 @@ def get_prophet_insights(user_id: int, db: Session):
             "value_predicted_to_end_month": round(float(value_predicted_to_end_month),2) if value_predicted_to_end_month is not None else None
         }
 
-    except Exception as e:
-        print(f"Error occurred while fetching Prophet insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching Prophet insights")
         return []
 
 
@@ -74,8 +77,8 @@ def get_investigator_insights(user_id: int, db: Session):
         insight = db.execute(stmt).scalars().first()
         return insight
 
-    except Exception as e:
-        print(f"Error occurred while fetching Investigator insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching Investigator insights")
         return []
 
 
@@ -87,8 +90,8 @@ def get_anomalie_insights(user_id: int, db: Session):
         insight = db.execute(stmt).scalars().first()
         return insight
 
-    except Exception as e:
-        print(f"Error occurred while fetching Anomalie insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching Anomalie insights")
         return []
 
 
@@ -105,8 +108,8 @@ def add_new_insight_prophet(user_id: int, title: str, text_content: str, db: Ses
         db.refresh(new_insight)
         return new_insight
 
-    except Exception as e:
-        print(f"Error occurred while adding new Prophet insight: {e}")
+    except Exception:
+        logger.error("Error occurred while adding new Prophet insight")
         db.rollback()
         return None
     
@@ -124,8 +127,8 @@ def add_new_insight_investigator(user_id: int, title: str, text_content: str, db
         db.refresh(new_insight)
         return new_insight
 
-    except Exception as e:
-        print(f"Error occurred while adding new Investigator insight: {e}")
+    except Exception:
+        logger.error("Error occurred while adding new Investigator insight")
         db.rollback()
         return None
 
@@ -139,8 +142,8 @@ def mark_insight_as_read(insight_id: int, user_id: int, db: Session):
         insight.is_read = True
         db.commit()
         return {"message": "Insight marked as read"}
-    except Exception as e:
-        print(f"Error occurred while marking insight as read: {e}")
+    except Exception:
+        logger.error("Error occurred while marking insight as read")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
@@ -180,23 +183,12 @@ def get_main_categorys(user_id: int, db: Session):
         )
 
         results = db.execute(stmt).all()
-        print("Menos de 7 categorias encontradas.") 
-        print(total_spent)
-        print(results)
-        if len(results) < 7:
-            for row in range(3, len(results)):
-                print(f"Categoria: {results[row].category_name}, Total: {results[row].category_total}")
-                #total_spent -= float(results[row].category_total)
-
-        print("Menos de 7 categorias encontradas.") 
-        print(total_spent)
         top_categories = []
         sum_of_top_3_percentage = 0.0
         sum_of_top_3_amount = 0.0
 
         if(len(results) < 7 ):
             for i in range(3):
-                print(f'valor de I {i}')
                 cat_total = float(results[i].category_total)
                 percentage = round((cat_total / total_spent) * 100, 0) 
                 
@@ -235,8 +227,8 @@ def get_main_categorys(user_id: int, db: Session):
 
         return top_categories
 
-    except Exception as e:
-        print(f"Error occurred while fetching main category insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching main category insights")
         return []
 
 
@@ -279,6 +271,6 @@ def get_balance_of_last_months(user_id: int, db: Session):
         
         return results
 
-    except Exception as e:
-        print(f"Error occurred while fetching balance insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching balance insights")
         return []

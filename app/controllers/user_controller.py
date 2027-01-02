@@ -1,3 +1,4 @@
+import logging
 from fastapi import HTTPException, status, Response
 from sqlalchemy import delete, insert, select, update
 from app.controllers.user_temp_controller import associate_email_with_code, generate_new_otp
@@ -15,6 +16,8 @@ from app.core.security import BIOMETRIC_ORIGIN, BIOMETRIC_RP_ID, BIOMETRIC_RP_NA
 import base64
 
 from app.services.mail_service import send_email
+
+logger = logging.getLogger(__name__)
 
 def authenticate_user(email:str, password: str ,db: Session, response: Response):
     user = db.query(User).filter(User.email == email).first()
@@ -140,14 +143,11 @@ def update_balance(db: Session, user_id: int, value: float, type: bool):
     try:
         now_balance = float(get_balance_user(db=db, user_id=user_id))
         new_value = 0
-        print(now_balance)
-        print(value)
         if(type):
             new_value = now_balance + value
         else:
             new_value = now_balance - value
 
-        print(new_value)
         stmt = (update(User)
                 .where(User.id == user_id)
                 .values(balance=new_value))
@@ -155,9 +155,6 @@ def update_balance(db: Session, user_id: int, value: float, type: bool):
         result = db.execute(stmt)
 
         db.commit()
-
-        stmt = (select(User).where(User.id == user_id))
-        print(db.execute(stmt).first()[0].balance)
 
         
     except Exception as e:
@@ -170,7 +167,6 @@ def get_user_by_id(db: Session, user_id: int):
     try:
         stmt = select(User).where(User.id == user_id)
         user_founded = db.execute(stmt).first()[0]
-        print(user_founded)
         return user_founded
     except:
         return None
@@ -203,7 +199,6 @@ def save_current_chalenge(db: Session, user_id: int, chalenge):
 
 def verify_registration_biometric(body, challenge_str):
     try:
-        print("aaaaa")
         verification = verify_registration_response(
             credential=body,
             expected_challenge=base64url_to_bytes(challenge_str),
@@ -211,7 +206,6 @@ def verify_registration_biometric(body, challenge_str):
             expected_rp_id=BIOMETRIC_RP_ID,
             require_user_verification=True
         )
-        print('bbbbbbb')
         return verification
     except Exception as e:
         raise HTTPException(status_code=400, detail=f'falha na validação {str(e)}')
@@ -220,8 +214,6 @@ def verify_registration_biometric(body, challenge_str):
 def add_new_credential(db: Session, user_id: int, device_id: str, verification):
     
     credencial_id_text = bytes_to_base64url(verification.credential_id)
-    print('add new credential - credencial id: ' + credencial_id_text)
-    print('credencial id text: ' + credencial_id_text)
     new_credential = User_crendentials(
         user_id=user_id,
         credential_id=credencial_id_text,
@@ -279,8 +271,8 @@ def get_generic_options_biometric(challenge):
             challenge=challenge
         )
         return (options, options_to_json(options))
-    except Exception as e:
-        print('ERRO AO GERAR OPTIONS GENERIC: ' + str(e))
+    except Exception:
+        logger.error("Failed to generate generic biometric options")
         raise HTTPException(status_code=400, detail='error in generate options')
 
 
@@ -289,8 +281,8 @@ def get_challenge():
         challenge = generate_challenge()
         challenge_str = base64.urlsafe_b64encode(challenge).decode('utf-8').rstrip("=")
         return (challenge, challenge_str)
-    except Exception as e:
-        print('ERRO AO GERAR CHALLENGE: ' + str(e))
+    except Exception:
+        logger.error("Failed to generate biometric challenge")
         raise HTTPException(status_code=400, detail='error in generate challenge')
 
 
@@ -314,10 +306,9 @@ def get_credential_by_cred_id(cred_id, db: Session) -> User_crendentials:
         stmt = (select(User_crendentials)
                 .where(User_crendentials.credential_id == cred_id))
         cred = db.execute(stmt).first()[0]
-        #print(cred)
         return cred
-    except Exception as e:
-        print('ERRO AO BUSCAR CREDENCIAL PELO ID: ' + str(e))
+    except Exception:
+        logger.error("Failed to fetch biometric credential")
         raise HTTPException(status_code=400, detail='credencial nao encontrada')
     
 
@@ -327,8 +318,8 @@ def get_user_by_credential_id(db: Session, cred_id_user):
                 .where(User.id == cred_id_user))
         user_founded = db.execute(stmt).first()[0]
         return user_founded
-    except Exception as e:
-        print('ERRO AO BUSCAR USUARIO PELO ID: ' + str(e))  
+    except Exception:
+        logger.error("Failed to fetch user by credential")
         raise HTTPException(status_code=400, detail='usuario nao encontrado')
 
 def validate_signature(credential_received, expected_challenge_received, credential_found):
@@ -346,10 +337,8 @@ def validate_signature(credential_received, expected_challenge_received, credent
         
         
         return verification
-    except Exception as e:
-        print('VALIDATE SIGNATURE - ERRO: ' + str(e))
-        
-        
+    except Exception:
+        logger.error("Biometric signature validation failed")
         raise HTTPException(status_code=400, detail='falha na autenticação - validação da assinatura')
     
 
@@ -411,14 +400,6 @@ def verify_code_of_recovery_password(db: Session, code: int, user_id: int):
     user_info_found = db.execute(stmt).first()
     if(user_info_found == None):
         raise HTTPException(status_code=404, detail='user not found')
-    print('0000000')
-    print(user_info_found)
-    print('AAAAA')
-    print(user_info_found[0])
-    print('BBBBB')
-    print(datetime.now(timezone.utc))
-    print('CCCCCCCCC')
-    print(user_info_found[0] > datetime.now(timezone.utc))
     if(user_info_found[1] == code):
         if(user_info_found[0] > datetime.now(timezone.utc)):
             return True, 'everything ok'
@@ -441,15 +422,11 @@ def delete_code_of_recovery_password(db: Session, user_id: int):
 
 def update_password(db: Session, user_id: int, password: str):
     try:
-        print('iqoriqo')
-        print(password)
         stmt = (update(User)
                 .where(User.id == user_id)
                 .values(password = hash_password(password)))
         db.execute(stmt)
-        print('gnkdslgkd')
         db.commit()
-        print('kdgnlagk')
         return
     except:
         raise HTTPException(status_code=400, detail='error in update')

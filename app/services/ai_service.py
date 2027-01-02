@@ -1,4 +1,5 @@
 import calendar
+import logging
 from datetime import datetime, date, timedelta
 import pandas as pd
 from sqlalchemy.dialects.postgresql import insert
@@ -20,15 +21,16 @@ from app.models.ia_insights import Ia_insights
 from app.services.ai_processor import generate_behavioral_insights
 from statsmodels.tsa.stattools import acf
 
+logger = logging.getLogger(__name__)
+
 
 def get_data_users(db: Session):
     try:
         stmt = (select(User.id).where(User.subscriber == True))
         ids_of_users = db.execute(stmt).scalars().all()
-        debug_print(is_show=True, text=f"IDs of users fetched: {ids_of_users}")
         return ids_of_users
-    except Exception as e:
-        print(f"Error occurred while fetching user data: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching user data")
         return []
     
 
@@ -44,10 +46,9 @@ def get_expenses_by_user_id(user_id: int, db: Session):
         )
         
         transacoes = db.execute(stmt).all()
-        debug_print(is_show=True, text=f"Fetched {len(transacoes)} transactions for user {user_id}")
         return transacoes
-    except Exception as e:
-        print(f"Error occurred while fetching expenses for user {user_id}: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching expenses")
         return []
 
 
@@ -59,10 +60,8 @@ def get_daily_balances_by_user_id(user_id: int, db: Session):
                 .where(Expense.user_id == user_id, Expense.is_activated == True, Expense.date <= today, Expense.is_deleted == False)
                 .order_by(Expense.date.asc()))
         transactions = db.execute(stmt).all()
-        debug_print(is_show=True, text=f"Fetched {len(transactions)} transactions for daily balance calculation for user {user_id}")
         
         if not transactions:
-            debug_print(is_show=True, text=f"No transactions found for user {user_id}")
             return None
 
         df = pd.DataFrame(transactions, columns=['date', 'value', 'type_expense'])
@@ -88,12 +87,11 @@ def get_daily_balances_by_user_id(user_id: int, db: Session):
         daily_summary.reset_index(names='date', inplace=True)
 
         df_prophet = daily_summary[['date', 'balance']].rename(columns={'date': 'ds', 'balance': 'y'})
-        debug_print(is_show=True, text=f"Daily balances calculated for user {user_id}")
         
         return df_prophet
 
-    except Exception as e:
-        print(f"Error occurred while fetching daily balances for user {user_id}: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching daily balances")
         return []
 
 
@@ -109,8 +107,8 @@ def get_full_expenses_by_user_id(user_id: int, db: Session):
         )
         transacoes = db.execute(stmt).scalars().all()
         return transacoes
-    except Exception as e:
-        print(f"Error occurred while fetching full expenses for user {user_id}: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching full expenses")
         return []
 
 
@@ -122,10 +120,7 @@ def training_prophet_model():
         for user_id in ids_users:
             df_prophet = get_daily_balances_by_user_id(user_id, db)
             if df_prophet is None or len(df_prophet) < 10:
-                debug_print(is_show=True, text=f"Not enough data for Prophet training for user {user_id}, skipping...")
                 continue
-
-            print(f"Starting Prophet training for user {user_id} with {len(df_prophet)} daily balance records...")
 
             model = Prophet(daily_seasonality=False)
             model.fit(df_prophet)
@@ -142,7 +137,6 @@ def training_prophet_model():
 
             future = model.make_future_dataframe(periods=periodos_futuro)
             forecast = model.predict(future)
-            debug_print(is_show=True, text=f"Prophet model trained and forecast generated for user {user_id}")
 
             # 🔥 A SOLUÇÃO DO BUG ESTÁ AQUI:
             # Forçamos a coluna 'ds' original a virar datetime64 igual a do Prophet antes de juntar
@@ -180,13 +174,10 @@ def training_prophet_model():
             
             db.execute(stmt)
             db.commit()
-            debug_print(is_show=True, text=f"Balance forecasts upserted for user {user_id}")
-            debug_print(is_show=True, text=f"Data saved to database for user {user_id} with {len(records_to_upsert)} records.")
-            debug_print(is_show=True, text=f"Raw of data: {records_to_upsert}")
 
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"Error occurred during Prophet model training: {e}")
+        logger.error("Error occurred during Prophet model training")
     finally:
         db.close()
 
@@ -201,7 +192,6 @@ def training_model():
         for id in ids_users:
             transactions_user = get_expenses_by_user_id(id, db)
             if not transactions_user or len(transactions_user) < 5:
-                print(f"⚠️ Usuário {id} tem poucas ou nenhuma despesa, pulando...")
                 continue
             df = pd.DataFrame(transactions_user, columns=['date', 'category_name'])
             df['date'] = pd.to_datetime(df['date']).dt.date
@@ -209,29 +199,23 @@ def training_model():
             groups = df.groupby('date')['category_name'].apply(list).tolist()
 
             if len(groups) < 5:
-                print(f"⚠️ Usuário {id} tem poucas transações agrupadas, pulando...")
                 continue
 
             te = TransactionEncoder()
             te_ary = te.fit(groups).transform(groups)
             df_ia = pd.DataFrame(te_ary, columns=te.columns_)
-            debug_print(is_show=True, text=f"Transaction encoding completed for user {id} with {len(df_ia)} rows.")
             try:
                 frequent_itemsets = apriori(df_ia, min_support=0.05, use_colnames=True)
                 rules = association_rules(frequent_itemsets, metric='confidence', min_threshold=0.60)
-            except Exception as e:
-                print(f"🚨 Erro ao rodar Apriori para usuário {id}: {e}")
+            except Exception:
+                logger.error("Error running Apriori association rules")
                 continue
 
             if rules.empty:
-                print(f"📉 Usuário {id} não possui padrões de gastos combinados fortes o suficiente. Pulando...")
                 continue
 
             rules = rules.sort_values(by=['lift', 'confidence'], ascending=[False, False])
             best_rule = rules.head(1).iloc[0]
-            debug_print(is_show=True, text=f"RULES {rules} USUARIO: {id}")
-            debug_print(is_show=True, text=f"Best rule for user {id}: {best_rule.to_dict()}")
-            debug_print(is_show=True, text=f"Rule details - Support: {rules['support'].max()}, Confidence: {rules['confidence'].max()}, Lift: {rules['lift'].max()}")
             if best_rule['lift'] > 1:
                 cause = list(best_rule['antecedents'])[0]
                 consequence = list(best_rule['consequents'])[0]
@@ -242,9 +226,7 @@ def training_model():
                 })
 
         if data_for_gemini:
-            print(f'✅ Regras geradas para {len(data_for_gemini)} usuários. Enviando para o Gemini...')
             insights_text = generate_behavioral_insights(data_for_gemini)
-            debug_print(is_show=True, text=f"Insights generated by Gemini: {insights_text}")
             for item in insights_text:
                 add_new_insight_investigator(
                     user_id=item['user_id'],
@@ -252,12 +234,10 @@ def training_model():
                     text_content=item['insight'],
                     db=db
                 )
-        else:
-            print("⚠️ Nenhuma regra forte encontrada para nenhum usuário desta vez.")
 
-    except Exception as e:
+    except Exception:
         db.rollback() # Se der erro grave, cancela tudo para não sujar o banco
-        print(f"🚨 Erro crítico na pipeline: {e}")
+        logger.error("Critical error in behavioral insights pipeline")
     finally:
         db.close() # Sempre fecha o telefone na cara do banco de dados no final!
 
@@ -270,12 +250,10 @@ def training_anomalies_model_detect():
         for user_id in ids_users:
             transactions_user = get_full_expenses_by_user_id(user_id, db)
             if not transactions_user or len(transactions_user) < 8:
-                print(f"⚠️ Usuário {user_id} tem poucas ou nenhuma despesa, pulando...")
                 continue
 
             anomalies = detect_anomalies(transactions_user)
             if anomalies:
-                print(f"🚨 Anomalias detectadas para o usuário {user_id}: {anomalies}")
                 # Aqui você pode adicionar lógica para salvar as anomalias no banco de dados ou enviar alertas
                 for anomalia in anomalies:
                     # Aqui você salva o insight no banco de dados do Onyx
@@ -287,13 +265,10 @@ def training_anomalies_model_detect():
                     )
                     db.add(novo_insight)
                     db.commit()
-            
-            else:
-                print(f"✅ Nenhuma anomalia detectada para o usuário {user_id}.")
 
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"🚨 Erro crítico na detecção de anomalias: {e}")
+        logger.error("Critical error in anomaly detection pipeline")
     finally:
         db.close()
 
@@ -303,22 +278,15 @@ def training_cycles_model_detect():
     try:
         ids_users = get_data_users(db)
         for user_id in ids_users:
-            debug_print(is_show=True, text=f"--- Iniciando análise de ciclos para o usuário {user_id} ---")
-            
             # Reutilizando a função que busca o objeto Expense inteiro
             transactions_user = get_full_expenses_by_user_id(user_id, db)
-            
-            debug_print(is_show=True, text=f"Total de transações encontradas: {len(transactions_user)}")
 
             if not transactions_user:
-                debug_print(is_show=True, text=f"Sem transações para o usuário {user_id}. Pulando.")
                 continue
 
             ciclos_detectados = detect_hidden_cycles(transactions_user)
             
             if ciclos_detectados:
-                print(f"🔄 Ciclos detectados para o usuário {user_id}: {ciclos_detectados}")
-                
                 for ciclo in ciclos_detectados:
                     texto_insight = (f"Notamos que a cada {ciclo['ciclo_dias']} dias você tem gastos nessa categoria. "
                                      f"Faltam {ciclo['dias_faltantes']} dias para o próximo ciclo provável. "
@@ -334,13 +302,10 @@ def training_cycles_model_detect():
                     db.add(novo_insight)
                 
                 db.commit() # Salvando no Onyx!
-                debug_print(is_show=True, text=f"Insights de ciclo salvos com sucesso para o usuário {user_id}.")
-            else:
-                debug_print(is_show=True, text=f"Nenhum ciclo oculto validado para o usuário {user_id}.")
                 
-    except Exception as e:
+    except Exception:
         db.rollback()
-        print(f"🚨 Erro crítico na detecção de ciclos: {e}")
+        logger.error("Critical error in hidden cycles detection pipeline")
     finally:
         db.close()
 
@@ -387,7 +352,6 @@ def detect_anomalies(transacoes: list):
 def detect_hidden_cycles(transacoes: list):
     # Precisa de um histórico razoável para achar ciclos
     if len(transacoes) < 10:
-        debug_print(is_show=True, text="Menos de 10 transações no total. Histórico insuficiente.")
         return []
 
     dados = []
@@ -403,7 +367,6 @@ def detect_hidden_cycles(transacoes: list):
     alertas = []
 
     categorias = df['categoria_id'].unique()
-    debug_print(is_show=True, text=f"Analisando {len(categorias)} categorias únicas.")
     
     data_min = df['dia_exato'].min()
     data_max = df['dia_exato'].max()
@@ -413,7 +376,6 @@ def detect_hidden_cycles(transacoes: list):
         df_cat = df[df['categoria_id'] == cat]
         
         if len(df_cat) < 3:
-            debug_print(is_show=True, text=f"Cat {cat} ignorada: Apenas {len(df_cat)} transações (Mínimo 3).")
             continue
             
         serie_diaria = df_cat.groupby('dia_exato').size().reindex(calendario_completo, fill_value=0)
@@ -421,17 +383,14 @@ def detect_hidden_cycles(transacoes: list):
         lags_max = min(90, len(serie_diaria) - 1)
         
         if lags_max < 14:
-            debug_print(is_show=True, text=f"Cat {cat} ignorada: Janela de tempo de {lags_max} dias é muito curta para ciclos.")
             continue
             
-        debug_print(is_show=True, text=f"Calculando autocorrelação para cat {cat} com lags={lags_max}.")
         acf_valores = acf(serie_diaria, nlags=lags_max, fft=True)
         
         for lag in range(14, len(acf_valores)):
             correlacao = acf_valores[lag]
             
             if correlacao > 0.45:
-                debug_print(is_show=True, text=f"🔥 Ciclo forte detectado na cat {cat}! Dias: {lag} | Força: {correlacao:.2f}")
                 ultima_compra = df_cat['dia_exato'].max()
                 proxima_provavel = ultima_compra + pd.Timedelta(days=lag)
                 
@@ -446,16 +405,6 @@ def detect_hidden_cycles(transacoes: list):
                         'proxima_data': proxima_provavel.strftime('%d/%m/%Y'),
                         'ultimo_valor': df_cat[df_cat['dia_exato'] == ultima_compra]['valor'].sum()
                     })
-                    break 
-                else:
-                    debug_print(is_show=True, text=f"Cat {cat}: Ciclo ocorre em {dias_faltantes} dias. Fora da janela de alerta (0-7 dias).")
+                    break
     
     return alertas
-
-
-
-def debug_print(is_show: bool = False, text: str = ""):
-    if is_show:
-        print(f"Debug mode is ON - {text}")
-    else:
-        print("Debug mode is OFF")

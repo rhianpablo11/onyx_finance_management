@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.controllers.insights_controller import get_anomalie_insights, get_balance_of_last_months, get_investigator_insights, get_main_categorys, mark_insight_as_read, mark_insight_as_read
@@ -8,6 +9,7 @@ from app.core.database import get_db
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 @router.get("/", status_code=200)
 def get_insights(current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -29,8 +31,8 @@ def get_insights(current_user: dict = Depends(get_current_user), db: Session = D
             "month_expenses_graphic": month_expenses_graphic,
             "anomalie": insights_anomalie
         }
-    except Exception as e:
-        print(f"Error occurred while fetching insights: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching insights")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 

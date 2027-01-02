@@ -1,3 +1,4 @@
+import logging
 from datetime import date, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,6 +16,7 @@ from app.schemas.expense_schema import Expense_create_manual
 from app.controllers.transaction_controller import create_manual_transaction
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 @router.post("/create")
 def create_expense(message:Expense_create, current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -181,7 +183,6 @@ def get_extract(current_user: dict = Depends(get_current_user),
 async def edit_expense(current_user:dict = Depends(get_current_user), db: Session = Depends(get_db), expense_id: int = None, request: Request = {}):
     try:
         payload = await request.json()
-        print("Payload recebido no PUT:", payload)
         
         updated_expense = edit_transaction(
             db=db,
@@ -192,8 +193,8 @@ async def edit_expense(current_user:dict = Depends(get_current_user), db: Sessio
         return updated_expense
     except HTTPException as e:
         raise e
-    except Exception as e:
-        print(f"Error occurred while editing expense: {e}")
+    except Exception:
+        logger.error("Error occurred while editing expense")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
@@ -212,8 +213,8 @@ async def delete_expense(current_user:dict = Depends(get_current_user), db: Sess
         return deleted_expense
     except HTTPException as e:
             raise e
-    except Exception as e:
-        print(f"Error occurred while deleting expense: {e}")
+    except Exception:
+        logger.error("Error occurred while deleting expense")
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
@@ -221,12 +222,11 @@ async def delete_expense(current_user:dict = Depends(get_current_user), db: Sess
 def get_fixed_expense_details(transaction_id: int, current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
     try:
         fixed_expense_details = get_details_about_fixed_expense(db=db, fixed_id=transaction_id, user_id=current_user['user_id'])
-        print(fixed_expense_details)
         return fixed_expense_details
     except HTTPException as e:
         raise e
-    except Exception as e:
-        print(f"Error occurred while fetching fixed expense details: {e}")
+    except Exception:
+        logger.error("Error occurred while fetching fixed expense details")
         raise HTTPException(status_code=500, detail="Internal Server Error")
     
 

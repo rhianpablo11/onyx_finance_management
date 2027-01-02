@@ -1,3 +1,4 @@
+import logging
 from google import genai
 import json
 import os
@@ -5,6 +6,7 @@ from datetime import date
 from app.core.security import GEMINI_API_KEY
 
 client = genai.Client(api_key=GEMINI_API_KEY)
+logger = logging.getLogger(__name__)
 
 
 def validate_and_fix_json(data: dict):
@@ -116,8 +118,8 @@ def analyze_transaction_text(text: str, user_categories: list[str] = None, charg
        
         return final_data
     
-    except Exception as e:
-        print(f"Erro na IA: {e}")
+    except Exception:
+        logger.error("Error occurred while analyzing transaction text with AI")
         return None
 
 
@@ -163,6 +165,6 @@ def generate_behavioral_insights(regras_batch: list[dict]):
         insights_gerados = json.loads(cleaned_text)
         return insights_gerados
         
-    except Exception as e:
-        print(f"Erro na IA ao gerar insights em lote: {e}")
+    except Exception:
+        logger.error("Error occurred while generating batch insights with AI")
         return []

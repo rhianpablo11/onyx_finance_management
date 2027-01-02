@@ -1,9 +1,12 @@
+import logging
 from datetime import datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from app.core.database import SessionLocal
 from app.models.user_temp import User_temp
 from app.services.ai_service import training_anomalies_model_detect, training_cycles_model_detect, training_model, training_prophet_model
+
+logger = logging.getLogger(__name__)
 
 
 
@@ -17,12 +20,10 @@ def clean_db_user_temp_table():
         db.commit()
         
         if(deleted > 0):
-            print(f"{deleted} códigos OTP expirados foram removidos do banco.")
-        else:
-            print("Nenhum código expirado encontrado.")
+            logger.info("%s expired OTP codes removed", deleted)
 
-    except Exception as e:
-        print(f'Erro ao realizar limpeza. {e}')
+    except Exception:
+        logger.error("Error occurred while cleaning expired OTP codes")
 
     finally:
         db.close()

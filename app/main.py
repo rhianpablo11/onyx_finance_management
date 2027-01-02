@@ -20,14 +20,12 @@ from app.models.user_temp import User_temp
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print('initiated scheduler')
     scheduler = get_scheduler()
     scheduler.start()
     #print('Criando tabelas do bd')
     #Base.metadata.create_all(bind=engine)
     yield
 
-    print('shutdown scheduler')
     scheduler.shutdown()
 
 
@@ -44,7 +42,6 @@ origins = [
     "http://localhost:3000",
     "https://onyxrp11.netlify.app"      
 ]
-print(ORIGINS_ALLOWED_LIST)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ORIGINS_ALLOWED_LIST,        # Lista de quem pode chamar a API

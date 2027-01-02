@@ -11,9 +11,10 @@ from app.controllers.user_controller import add_new_credential, create_user, aut
 from app.core.database import get_db
 from sqlalchemy.orm import Session
 import json
-import traceback
+import logging
 from webauthn.helpers import base64url_to_bytes
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.post('/register', status_code=201)
@@ -86,10 +87,6 @@ async def register_biometric(db: Session = Depends(get_db), current_user: dict =
     if not user_now.current_chalenge:
         raise HTTPException(status_code=400, detail='nenhum desafio foi encontrado')
 
-    print("\n" + "="*40)
-    print("🕵️‍♂️ MODO DETETIVE: REGISTRO")
-    print('CHALLENGE ATUAL DO USUÁRIO: ' + str(user_now.current_chalenge))
-    print(user_now.current_chalenge)
     verification_return = verify_registration_biometric(body=body_requisition['dataBiometric'],
                                                         challenge_str=user_now.current_chalenge)
 
@@ -127,10 +124,6 @@ def get_generic_options_for_biometric(response: Response):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         (challenge_generated, challenge_generated_str) = get_challenge()
         (options, options_json) = get_generic_options_biometric(challenge=challenge_generated)
-        print('OPTIONS GENERIC : ')
-        #print('OPTIONS CRU: '+challenge_generated)
-        print('OPTIONS STRING: '+challenge_generated_str)
-        print('====================================')
         response.set_cookie(
             key='biometric_challenge',
             value=challenge_generated_str,
@@ -140,8 +133,8 @@ def get_generic_options_for_biometric(response: Response):
             max_age=120
         )
         return json.loads(options_json)
-    except Exception as e:
-        print('ERRO AO PEGAR OPÇÕES GENERICAS: ' + str(e))
+    except Exception:
+        logger.error("Failed to generate generic biometric login options")
         raise HTTPException(status_code=400, detail='erro ao pegar as opções')
 
     
@@ -149,49 +142,19 @@ def get_generic_options_for_biometric(response: Response):
 @router.post('/login/verify-biometric', status_code=201)
 async def verify_biometric(response: Response, request: Request = {}, db: Session = Depends(get_db)):
     body_requisition = await request.json()
-    print("\n" + "="*40)
-    print("🕵️‍♂️ MODO DETETIVE: BIOMETRIA (CELULAR VS PC)")
-    print("="*40)
-    
-    
-    # 1. O que a API acha que é a verdade (Variáveis de Ambiente)
-    print(f"👉 ORIGIN Esperado (.env): '{BIOMETRIC_ORIGIN}'")
-    print(f"👉 RP_ID Esperado (.env): '{BIOMETRIC_RP_ID}'")
-    
-    # 2. O que o NGINX/Cloudflare entregou de verdade nos cabeçalhos
-    print(f"👉 Origin recebido no Header: '{request.headers.get('origin')}'")
-    print(f"👉 Host recebido no Header: '{request.headers.get('host')}'")
-    
     saved_challenge = request.cookies.get('biometric_challenge')
-    print('=================================')
-    print('👉 Challenge salvo no cookie: ' + str(saved_challenge))
-    print("="*40)
     if not saved_challenge:
         raise HTTPException(status_code=400, detail='Sessão de login expirada ou invalida')
     try:
         credential_received_in_request = body_requisition.get('credential')
-        print('=================================')
-        print('👉 Credential recebida no corpo da requisição: ' + str(credential_received_in_request))
-        print('=================================')
         credential_id = credential_received_in_request['id']
 
-
-        #expected_challenge = base64.urlsafe_b64decode(saved_challenge + '==')
         expected_challenge = base64url_to_bytes(saved_challenge)
         credential_founded = get_credential_by_cred_id(credential_id, db)
-        print('=================================')
-        print(f"👉 Credential encontrada no banco de dados para o ID '{credential_id}': " + str(credential_founded))
-        print('=================================')
 
         user_founded = get_user_by_credential_id(db, credential_founded.user_id)    
         
         verification_returned = validate_signature(credential_received=credential_received_in_request, expected_challenge_received=expected_challenge, credential_found=credential_founded)
-        print("="*40)
-        print("✅ VERIFICAÇÃO BEM SUCEDIDA! DADOS OBTIDOS:")
-        print(f"   - User ID: {user_founded.id}")
-        print(f"   - Credential ID: {credential_founded.id}")
-        print(f"   - New Sign Count: {verification_returned}")
-        print("="*40)
         credential_founded.sign_count = verification_returned.new_sign_count
         db.commit()
         data_user = {'id': user_founded.id}
@@ -214,14 +177,8 @@ async def verify_biometric(response: Response, request: Request = {}, db: Sessio
             'token_type': 'bearer',
             'user_data': user_founded
         }
-    except Exception as e:
-        print(f'ERROR BIOMETRIA VERIFICAÇÃO: {e}')
-        print("\n🚨 A EXPLOSÃO ACONTECEU AQUI:")
-        print(f"Erro cru: {repr(e)}")
-        print("\n🔍 RASTRO COMPLETO DO ERRO (TRACEBACK):")
-        traceback.print_exc() # Isso vai cuspir a linha exata da biblioteca WebAuthn que barrou
-        
-        print("="*40 + "\n")
+    except Exception:
+        logger.error("Biometric verification failed")
         raise HTTPException(status_code=400, detail='Erro ao verificar a biometria')
 
 
@@ -282,7 +239,6 @@ async def verify_otp_received(db: Session = Depends(get_db),  request: Request =
     payload = await request.json()
     email = payload.get('email')
     otpCode = payload.get('otpCode')
-    print('oi')
     if(verify_code(db=db,
                    code=otpCode,
                    email=email)):
@@ -338,7 +294,6 @@ async def verify_recovery_password_code(response: Response,db: Session = Depends
         raise HTTPException(status_code=404, detail='user not found')
     
     result  = verify_code_of_recovery_password(db=db, code=code, user_id=user_founded.id)
-    print(result)
     if(result[0]):
         
         delete_code_of_recovery_password(db=db, user_id=user_founded.id)

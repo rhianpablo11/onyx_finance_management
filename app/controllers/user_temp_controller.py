@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -6,6 +7,8 @@ from sqlalchemy.orm import Session
 import random
 from app.models.user_temp import User_temp
 from app.services.mail_service import send_email
+
+logger = logging.getLogger(__name__)
 
 def generate_new_otp():
     code = random.randint(111111,999999)
@@ -16,9 +19,7 @@ def associate_email_with_code(db: Session, email: str, name:str):
     try:
         
         code = generate_new_otp()
-        print(code)
         respose = send_email(email=email, code=code, name=name, isRecovery=False)
-        print(respose)
         if(respose == 'ok'):
             stmt = (select(User_temp)
                     .where(User_temp.email == email))
@@ -41,8 +42,8 @@ def associate_email_with_code(db: Session, email: str, name:str):
         else:
             raise HTTPException(status_code=400, detail='error in database')
 
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.error("Failed to associate email with verification code")
         raise HTTPException(status_code=400, detail='error in database')
     
 
@@ -66,6 +67,6 @@ def verify_code(db: Session, code: int, email: str):
 
             return False
         
-    except Exception as e:
-        print(e)
+    except Exception:
+        logger.error("Failed to verify registration code")
         return False
