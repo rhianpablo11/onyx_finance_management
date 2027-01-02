@@ -41,6 +41,7 @@ services:
       - PASSWORD_EMAIL=emailPassword
       - ADDRESS_EMAIL=email@email.com
       - API_URL=http://localhost:80
+      - secret_key_password=local-dev-only-jwt-secret-key-change-in-production-32bytes
     depends_on:
       db:
         condition: service_healthy

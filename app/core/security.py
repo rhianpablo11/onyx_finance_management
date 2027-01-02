@@ -15,8 +15,21 @@ env_path = current_file_path.parent.parent / '.env'
 load_dotenv(dotenv_path=env_path)
 
 
-SECRET_KEY = os.getenv('secret_key_password', 'CHAVE_ALEATORIA')
-SECRET_KEY_JWT = os.getenv('secret_key_password', 'CHAVE_ALEATORIA')
+def validate_jwt_secret(secret: str | None) -> str:
+    if (
+        not secret
+        or not secret.strip()
+        or secret == 'CHAVE_ALEATORIA'
+        or len(secret.encode('utf-8')) < 32
+    ):
+        raise RuntimeError(
+            "secret_key_password must be set with at least 32 bytes and cannot use the default fallback."
+        )
+    return secret
+
+
+SECRET_KEY = validate_jwt_secret(os.getenv('secret_key_password'))
+SECRET_KEY_JWT = SECRET_KEY
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 ALGORITHM = 'HS256'
 DB_URL = os.getenv('DATABASE_URL')
@@ -29,7 +42,6 @@ BIOMETRIC_ORIGIN = os.getenv('BIOMETRIC_ORIGIN')
 PASSWORD_EMAIL = os.getenv('PASSWORD_EMAIL')
 API_SELF_URL = os.getenv('API_URL')
 ADDRESS_EMAIL = os.getenv('ADDRESS_EMAIL', 'generic@email.com')
-print(ADDRESS_EMAIL)
 ORIGINS_ALLOWED_FOR_API = os.getenv('ORIGINS_ALLOWED', 'http://localhost:5173,http://127.0.0.1:5173')
 
 ORIGINS_ALLOWED_LIST = ORIGINS_ALLOWED_FOR_API.split(',')
